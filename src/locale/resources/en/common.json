@@ -20,6 +20,7 @@
     "rest": "rest",
     "select": "Select",
     "edit": "Edit",
+    "duplicate": "Duplicate",
     "merge": "Merge",
     "delete": "Delete",
     "create": "Create",

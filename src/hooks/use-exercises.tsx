@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useUser } from './use-user';
 import { useAnalytics } from './use-analytics';
 import {
+    createExercise,
     getFilteredExercises,
     deleteExercise,
     getExerciseLibrarySnapshot,
@@ -14,6 +15,8 @@ import {
 } from '@/crud/exercise';
 import { getExerciseLibraryProperties } from '@/analytics/helpers';
 import { ExerciseSelect } from '@/db/schema';
+import { persistExerciseImage } from '@/helpers/exercise-image';
+import { reportError } from '@/services/error-reporting';
 export {
     createExerciseSearchIndex,
     filterGroupedExercisesByName,
@@ -104,6 +107,45 @@ export const useMergeExercise = () => {
             queryClient.invalidateQueries({ queryKey: ['workout-exercises'] });
             queryClient.invalidateQueries({ queryKey: ['workout-exercises-with-exercise'] });
             queryClient.invalidateQueries({ queryKey: ['workouts-overview-meta'] });
+        },
+    });
+};
+
+/**
+ * Saves a copy of an exercise under a new name (a variant: other grip, other machine...): same
+ * tracking, muscles, notes and settings, its own photo file, and no history.
+ */
+export const useDuplicateExercise = () => {
+    const queryClient = useQueryClient();
+    const { user } = useUser();
+
+    return useMutation({
+        mutationFn: async ({ source, name }: { source: ExerciseSelect; name: string }) => {
+            let imageUri: string | null = null;
+            if (source.imageUri) {
+                try {
+                    imageUri = await persistExerciseImage(source.imageUri, { copyStored: true });
+                } catch (error) {
+                    reportError(error, 'Failed to copy exercise photo:');
+                }
+            }
+            const {
+                id: _id,
+                createdAt: _createdAt,
+                updatedAt: _updatedAt,
+                skulptSourceId: _skulptSourceId,
+                ...fields
+            } = source;
+            return createExercise({
+                ...fields,
+                name,
+                imageUri,
+                source: 'user',
+                userId: user!.id,
+            });
+        },
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['exercises-list'] });
         },
     });
 };

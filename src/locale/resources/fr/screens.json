@@ -289,6 +289,7 @@
         }
     },
     "exercise-create": {
+        "copyName": "{{name}} (copie)",
         "name": "Nom",
         "category": "Catégorie",
         "tracking": "Suivi",
@@ -736,7 +737,8 @@
             "rangeClear": "Pas de fourchette",
             "rangeExact": "Saisir un nombre exact de reps",
             "renamePlaceholder": "Nom de l'exercice",
-            "replaceExercise": "Remplacer l'exercice"
+            "replaceExercise": "Remplacer l'exercice",
+            "duplicateExercise": "Dupliquer en variante"
         }
     },
     "gym": {

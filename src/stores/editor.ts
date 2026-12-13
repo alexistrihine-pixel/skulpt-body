@@ -11,6 +11,13 @@ type ExerciseEdit = {
     };
 };
 
+type ExerciseDuplicate = {
+    type: 'exercise__duplicate';
+    payload: {
+        sourceExerciseId: string;
+    };
+};
+
 type WorkoutCreate = {
     type: 'workout__create';
 };
@@ -33,7 +40,15 @@ type Unknown = {
 export type EditorState = {
     title?: string;
     description?: string;
-} & (ExerciseCreate | ExerciseEdit | WorkoutCreate | WorkoutEdit | MeasurementCreate | Unknown);
+} & (
+    | ExerciseCreate
+    | ExerciseEdit
+    | ExerciseDuplicate
+    | WorkoutCreate
+    | WorkoutEdit
+    | MeasurementCreate
+    | Unknown
+);
 
 type EditorActions = {
     setState: (state: EditorState) => void;

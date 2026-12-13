@@ -289,6 +289,7 @@
         }
     },
     "exercise-create": {
+        "copyName": "{{name}} (copy)",
         "name": "Name",
         "category": "Category",
         "tracking": "Tracking",
@@ -736,7 +737,8 @@
             "rangeClear": "No rep range",
             "rangeExact": "Enter exact reps",
             "renamePlaceholder": "Exercise name",
-            "replaceExercise": "Replace exercise"
+            "replaceExercise": "Replace exercise",
+            "duplicateExercise": "Duplicate as a variant"
         }
     },
     "gym": {

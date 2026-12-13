@@ -431,31 +431,41 @@ type CreateExerciseFormData = z.infer<typeof createExerciseSchema>;
 
 interface ExerciseEditorProps {
     exerciseId?: string;
+    // Duplicate: the form starts from this exercise and saves a new one (e.g. another grip).
+    sourceExerciseId?: string;
 }
 
 // Wrapper that waits for data to load before mounting the form.
 // This eliminates the race condition between reset() and tracking useEffects.
-const Editor: FC<ExerciseEditorProps> = ({ exerciseId }) => {
-    const isEdit = Boolean(exerciseId);
-    const { data: existingExercise, isLoading } = useExercise(exerciseId || '');
+const Editor: FC<ExerciseEditorProps> = ({ exerciseId, sourceExerciseId }) => {
+    const loadId = exerciseId || sourceExerciseId || '';
+    const { data: loadedExercise, isLoading } = useExercise(loadId);
 
-    if (isEdit && (isLoading || !existingExercise)) {
+    if (loadId && (isLoading || !loadedExercise)) {
         return null;
     }
 
-    return <EditorForm existingExercise={isEdit ? existingExercise : undefined} />;
+    if (sourceExerciseId) {
+        return <EditorForm sourceExercise={loadedExercise} />;
+    }
+
+    return <EditorForm existingExercise={exerciseId ? loadedExercise : undefined} />;
 };
 
 interface EditorFormProps {
     existingExercise?: ExerciseSelect | null;
+    sourceExercise?: ExerciseSelect | null;
 }
 
-const EditorForm: FC<EditorFormProps> = ({ existingExercise }) => {
+const EditorForm: FC<EditorFormProps> = ({ existingExercise, sourceExercise }) => {
     const { user } = useUser();
     const { t } = useTranslation(['common', 'screens']);
     const { track } = useAnalytics();
 
     const isEdit = Boolean(existingExercise);
+    const isDuplicate = !isEdit && Boolean(sourceExercise);
+    // Values the form starts from: the edited exercise, or the one being duplicated.
+    const initialExercise = existingExercise ?? sourceExercise;
     const updateExerciseMutation = useUpdateExercise();
 
     const {
@@ -467,35 +477,37 @@ const EditorForm: FC<EditorFormProps> = ({ existingExercise }) => {
     } = useForm<CreateExerciseFormData>({
         resolver: zodResolver(createExerciseSchema),
         defaultValues: {
-            name: existingExercise?.name ?? '',
-            category: existingExercise?.category ?? undefined,
-            tracking: Array.isArray(existingExercise?.tracking) ? existingExercise.tracking : [],
-            weightUnits: existingExercise?.weightUnits ?? null,
-            weightAssisted: existingExercise?.weightAssisted ?? null,
-            weightDoubleInStats: existingExercise?.weightDoubleInStats ?? null,
-            distanceUnits: existingExercise?.distanceUnits ?? null,
-            distanceActivityType: existingExercise?.distanceActivityType ?? null,
-            distanceTrackAW: existingExercise?.distanceTrackAW ?? null,
-            timeOptions: existingExercise?.timeOptions ?? null,
-            timeHalfwayAlert: existingExercise?.timeHalfwayAlert ?? null,
+            name: sourceExercise
+                ? t('exercise-create.copyName', { ns: 'screens', name: sourceExercise.name })
+                : (existingExercise?.name ?? ''),
+            category: initialExercise?.category ?? undefined,
+            tracking: Array.isArray(initialExercise?.tracking) ? initialExercise.tracking : [],
+            weightUnits: initialExercise?.weightUnits ?? null,
+            weightAssisted: initialExercise?.weightAssisted ?? null,
+            weightDoubleInStats: initialExercise?.weightDoubleInStats ?? null,
+            distanceUnits: initialExercise?.distanceUnits ?? null,
+            distanceActivityType: initialExercise?.distanceActivityType ?? null,
+            distanceTrackAW: initialExercise?.distanceTrackAW ?? null,
+            timeOptions: initialExercise?.timeOptions ?? null,
+            timeHalfwayAlert: initialExercise?.timeHalfwayAlert ?? null,
             primaryMuscleGroups:
-                normalizeMuscleValues(existingExercise?.primaryMuscleGroups) ?? null,
+                normalizeMuscleValues(initialExercise?.primaryMuscleGroups) ?? null,
             secondaryMuscleGroups:
-                normalizeMuscleValues(existingExercise?.secondaryMuscleGroups) ?? null,
+                normalizeMuscleValues(initialExercise?.secondaryMuscleGroups) ?? null,
             difficulty:
-                existingExercise?.difficulty === 'beginner' ||
-                existingExercise?.difficulty === 'intermediate' ||
-                existingExercise?.difficulty === 'advanced'
-                    ? existingExercise.difficulty
+                initialExercise?.difficulty === 'beginner' ||
+                initialExercise?.difficulty === 'intermediate' ||
+                initialExercise?.difficulty === 'advanced'
+                    ? initialExercise.difficulty
                     : null,
-            description: existingExercise?.description ?? null,
-            equipmentText: serializeStringListValue(existingExercise?.equipment, ', '),
-            mistakesText: serializeStringListValue(existingExercise?.mistakes, ', '),
-            instructionsText: serializeStringListValue(existingExercise?.instructions, ', '),
+            description: initialExercise?.description ?? null,
+            equipmentText: serializeStringListValue(initialExercise?.equipment, ', '),
+            mistakesText: serializeStringListValue(initialExercise?.mistakes, ', '),
+            instructionsText: serializeStringListValue(initialExercise?.instructions, ', '),
         },
     });
 
-    const [photoUri, setPhotoUri] = useState<string | null>(existingExercise?.imageUri ?? null);
+    const [photoUri, setPhotoUri] = useState<string | null>(initialExercise?.imageUri ?? null);
 
     const createExerciseMutation = useMutation({
         mutationFn: async (data: Parameters<typeof createExercise>[0]) => {
@@ -513,6 +525,11 @@ const EditorForm: FC<EditorFormProps> = ({ existingExercise }) => {
                     exerciseLibrary?.exerciseLibraryUserCreatedCount ?? null,
                 ),
             });
+            if (isDuplicate) {
+                // Leave the editor for the new exercise's page (back returns to the original).
+                router.replace(`/exercises/${created.id}`);
+                return;
+            }
             router.back();
         },
         onError: (error) => {
@@ -530,7 +547,7 @@ const EditorForm: FC<EditorFormProps> = ({ existingExercise }) => {
         let imageUri: string | null = photoUri;
         if (photoUri && photoUri !== previousImageUri) {
             try {
-                imageUri = await persistExerciseImage(photoUri);
+                imageUri = await persistExerciseImage(photoUri, { copyStored: isDuplicate });
             } catch (error) {
                 reportError(error, 'Failed to save exercise photo:');
                 imageUri = previousImageUri;
@@ -595,6 +612,10 @@ const EditorForm: FC<EditorFormProps> = ({ existingExercise }) => {
         createExerciseMutation.mutate({
             userId: user.id,
             ...normalizedPayload,
+            // Not in the form: keep the machine notes and the "weights by gym" choice.
+            ...(sourceExercise
+                ? { userNotes: sourceExercise.userNotes, gymSpecific: sourceExercise.gymSpecific }
+                : {}),
         });
     });
 
@@ -652,37 +673,37 @@ const EditorForm: FC<EditorFormProps> = ({ existingExercise }) => {
             setValue('weightUnits', null);
             setValue('weightAssisted', null);
             setValue('weightDoubleInStats', null);
-        } else if (!isEdit || (existingExercise && existingExercise.weightUnits === null)) {
+        } else if (!initialExercise || initialExercise.weightUnits === null) {
             setValue('weightUnits', user?.weightUnits || 'kg');
             setValue('weightAssisted', false);
             setValue('weightDoubleInStats', false);
         }
-    }, [hasWeightTracking, setValue, isEdit, existingExercise, user]);
+    }, [hasWeightTracking, setValue, initialExercise, user]);
 
     useEffect(() => {
         if (!hasTimeTracking) {
             setValue('timeOptions', null);
             setValue('timeHalfwayAlert', null);
-        } else if (!isEdit || (existingExercise && existingExercise.timeHalfwayAlert === null)) {
+        } else if (!initialExercise || initialExercise.timeHalfwayAlert === null) {
             setValue('timeHalfwayAlert', false);
         }
-    }, [hasTimeTracking, setValue, isEdit, existingExercise]);
+    }, [hasTimeTracking, setValue, initialExercise]);
 
     useEffect(() => {
         if (!hasDistanceTracking) {
             setValue('distanceUnits', null);
             setValue('distanceActivityType', null);
             setValue('distanceTrackAW', null);
-        } else if (!isEdit || (existingExercise && existingExercise.distanceUnits === null)) {
+        } else if (!initialExercise || initialExercise.distanceUnits === null) {
             setValue('distanceUnits', user?.distanceUnits || 'km');
             setValue('distanceActivityType', 'outdoor_running');
             setValue('distanceTrackAW', false);
         }
-    }, [hasDistanceTracking, setValue, isEdit, existingExercise, user]);
+    }, [hasDistanceTracking, setValue, initialExercise, user]);
 
     return (
         <Container
-            title={t(isEdit ? 'edit' : 'create', {
+            title={t(isEdit ? 'edit' : isDuplicate ? 'duplicate' : 'create', {
                 ns: 'common',
             })}
             handleSubmit={onSubmit}

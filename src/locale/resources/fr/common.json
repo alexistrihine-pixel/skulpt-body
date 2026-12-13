@@ -20,6 +20,7 @@
     "rest": "repos",
     "select": "Choisir",
     "edit": "Modifier",
+    "duplicate": "Dupliquer",
     "merge": "Fusionner",
     "delete": "Supprimer",
     "create": "Créer",

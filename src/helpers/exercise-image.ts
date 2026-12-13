@@ -42,8 +42,12 @@ export const pickExerciseImage = async (source: PickSource): Promise<PickResult>
  * Copies a picked photo into the app's document directory (picker/camera files live in a
  * cache the system may purge) and returns the permanent file:// URI saved in SQLite.
  */
-export const persistExerciseImage = async (uri: string): Promise<string> => {
-    if (isStoredExerciseImage(uri)) return uri;
+export const persistExerciseImage = async (
+    uri: string,
+    { copyStored = false }: { copyStored?: boolean } = {},
+): Promise<string> => {
+    // A duplicated exercise gets its own file, so deleting one photo never breaks the other.
+    if (isStoredExerciseImage(uri) && !copyStored) return uri;
 
     const directory = imagesDirectory();
     if (!directory.exists) directory.create({ intermediates: true });

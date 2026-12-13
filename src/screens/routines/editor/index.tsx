@@ -1,13 +1,28 @@
 import { FC, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, Keyboard, Modal, Pressable as RNPressable, TextInput } from 'react-native';
+import {
+    BackHandler,
+    Keyboard,
+    Modal,
+    Pressable as RNPressable,
+    ScrollView,
+    TextInput,
+} from 'react-native';
 import { appAlert } from '@/stores/dialog';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { useTranslation } from 'react-i18next';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowDown, ArrowLeftRight, ArrowUp, Target, Timer, Trash2, X } from 'lucide-react-native';
+import {
+    ArrowDown,
+    ArrowLeftRight,
+    ArrowUp,
+    Copy,
+    Target,
+    Timer,
+    Trash2,
+    X,
+} from 'lucide-react-native';
 
-import { ScrollView } from '@/components/primitives/scrollview';
 import { Box } from '@/components/primitives/box';
 import { VStack } from '@/components/primitives/vstack';
 import { HStack } from '@/components/primitives/hstack';
@@ -24,7 +39,7 @@ import {
     toRoutineDrafts,
 } from '@/crud/routine';
 import { useRoutine, useSaveRoutine, useStartRoutine } from '@/hooks/use-routines';
-import { useUpdateExercise } from '@/hooks/use-exercises';
+import { useDeleteExercise, useDuplicateExercise, useUpdateExercise } from '@/hooks/use-exercises';
 import { useRunningWorkoutStatic } from '@/hooks/use-running-workout';
 import { useRoutineDraftStore } from '@/stores/routine-draft';
 import { useGymStore } from '@/stores/gym';
@@ -442,6 +457,8 @@ const RoutineEditorScreen: FC = () => {
     const takePendingReplace = useRoutineDraftStore((s) => s.takePendingReplace);
     const activeGym = useGymStore((s) => s.activeGym);
     const { mutateAsync: updateExercise } = useUpdateExercise();
+    const { mutateAsync: duplicateExercise } = useDuplicateExercise();
+    const { mutateAsync: deleteExercise } = useDeleteExercise();
 
     const [name, setName] = useState('');
     const [drafts, setDrafts] = useState<RoutineExerciseDraft[]>([]);
@@ -463,6 +480,13 @@ const RoutineEditorScreen: FC = () => {
     // Edited exercise names (by exercise id), applied to the exercises on save.
     const [names, setNames] = useState<Record<string, string>>({});
     const [busy, setBusy] = useState(false);
+    // Exercises created by "duplicate" in this editor: removed again if the routine isn't saved
+    // with them.
+    const createdCopies = useRef(new Set<string>());
+    // Card positions and name fields, to bring a new copy into view and focus its name.
+    const scrollRef = useRef<ScrollView>(null);
+    const cardY = useRef(new Map<string, number>());
+    const nameInputs = useRef(new Map<string, TextInput>());
 
     // Copy the saved routine into the editable draft once, during render (no effect needed).
     if (!initialized && details) {
@@ -589,6 +613,64 @@ const RoutineEditorScreen: FC = () => {
         setDirty(true);
     }, []);
 
+    const duplicateDraft = useCallback(
+        async (draft: RoutineExerciseDraft) => {
+            const source = exerciseMap.get(draft.exerciseId);
+            if (!source || busy) return;
+            setBusy(true);
+            try {
+                const baseName = names[source.id]?.trim() || source.name;
+                const copy = await duplicateExercise({
+                    source,
+                    name: t('exercise-create.copyName', { ns: 'screens', name: baseName }),
+                });
+                createdCopies.current.add(copy.id);
+                const key = nanoid();
+                setDrafts((prev) => {
+                    const index = prev.findIndex((d) => d.key === draft.key);
+                    const next = prev.slice();
+                    next.splice(index + 1, 0, {
+                        ...draft,
+                        key,
+                        exerciseId: copy.id,
+                        sets: draft.sets.map((s) => ({ ...s, key: nanoid() })),
+                    });
+                    return next;
+                });
+                setDirty(true);
+                // Once the card is laid out (its exercise loaded), scroll to it and focus its
+                // name so the copy can be renamed at once, without opening under the keyboard.
+                setTimeout(() => {
+                    const y = cardY.current.get(key);
+                    if (y != null) {
+                        scrollRef.current?.scrollTo({ y: Math.max(0, y - 16), animated: true });
+                    }
+                    setTimeout(() => nameInputs.current.get(key)?.focus(), 350);
+                }, 300);
+            } finally {
+                setBusy(false);
+            }
+        },
+        [exerciseMap, busy, names, duplicateExercise, t],
+    );
+
+    /** Deletes the copies made here that the routine doesn't use (all of them when discarding). */
+    const dropUnusedCopies = useCallback(
+        async (kept: RoutineExerciseDraft[]) => {
+            const used = new Set(kept.map((d) => d.exerciseId));
+            for (const id of Array.from(createdCopies.current)) {
+                if (used.has(id)) continue;
+                try {
+                    await deleteExercise(id);
+                } catch {
+                    // Best effort: a leftover copy is only an extra entry in the library.
+                }
+            }
+            createdCopies.current.clear();
+        },
+        [deleteExercise],
+    );
+
     const removeDraft = useCallback((key: string) => {
         setDrafts((prev) => prev.filter((d) => d.key !== key));
         setDirty(true);
@@ -612,12 +694,15 @@ const RoutineEditorScreen: FC = () => {
                 {
                     text: t('routines.editor.discard', { ns: 'screens' }),
                     style: 'destructive',
-                    onPress: leave,
+                    onPress: () => {
+                        dropUnusedCopies([]);
+                        leave();
+                    },
                 },
             ],
         );
         return true;
-    }, [dirty, leave, t]);
+    }, [dirty, leave, t, dropUnusedCopies]);
 
     useEffect(() => {
         const sub = BackHandler.addEventListener('hardwareBackPress', confirmLeave);
@@ -647,10 +732,21 @@ const RoutineEditorScreen: FC = () => {
             name,
             exercises: exercisesToSave,
         });
+        await dropUnusedCopies(exercisesToSave);
         setNames({});
         setDirty(false);
         return id;
-    }, [names, exerciseMap, updateExercise, saveRoutine, isNew, routineId, name, drafts]);
+    }, [
+        names,
+        exerciseMap,
+        updateExercise,
+        saveRoutine,
+        isNew,
+        routineId,
+        name,
+        drafts,
+        dropUnusedCopies,
+    ]);
 
     const handleSave = useCallback(async () => {
         if (busy) return;
@@ -741,6 +837,7 @@ const RoutineEditorScreen: FC = () => {
             </HStack>
 
             <ScrollView
+                ref={scrollRef}
                 contentContainerStyle={styles.content}
                 keyboardShouldPersistTaps="handled"
                 automaticallyAdjustKeyboardInsets
@@ -780,7 +877,13 @@ const RoutineEditorScreen: FC = () => {
                     const range = formatRepRange(draft.repMin, draft.repMax);
 
                     return (
-                        <VStack key={draft.key} style={styles.card}>
+                        <VStack
+                            key={draft.key}
+                            style={styles.card}
+                            onLayout={(event) => {
+                                cardY.current.set(draft.key, event.nativeEvent.layout.y);
+                            }}
+                        >
                             {info ? (
                                 <TextInput
                                     value={names[info.id] ?? info.name}
@@ -791,6 +894,10 @@ const RoutineEditorScreen: FC = () => {
                                         setDirty(true);
                                     }}
                                     multiline
+                                    ref={(input) => {
+                                        if (input) nameInputs.current.set(draft.key, input);
+                                        else nameInputs.current.delete(draft.key);
+                                    }}
                                     submitBehavior="blurAndSubmit"
                                     autoCapitalize="sentences"
                                     returnKeyType="done"
@@ -889,6 +996,20 @@ const RoutineEditorScreen: FC = () => {
                                     })}
                                 >
                                     <ArrowLeftRight
+                                        size={theme.space(4.5)}
+                                        color={theme.colors.typography}
+                                        opacity={0.8}
+                                    />
+                                </Pressable>
+                                <Pressable
+                                    style={styles.iconButton}
+                                    onPress={() => duplicateDraft(draft)}
+                                    disabled={!info || busy}
+                                    accessibilityLabel={t('routines.editor.duplicateExercise', {
+                                        ns: 'screens',
+                                    })}
+                                >
+                                    <Copy
                                         size={theme.space(4.5)}
                                         color={theme.colors.typography}
                                         opacity={0.8}

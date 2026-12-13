@@ -82,6 +82,16 @@ const ExerciseMenu: FC = () => {
                         }}
                     />
                     <MenuItem
+                        title={t('duplicate', { ns: 'common' })}
+                        onPress={() => {
+                            close();
+                            navigate({
+                                type: 'exercise__duplicate',
+                                payload: { sourceExerciseId: payload.exerciseId as string },
+                            });
+                        }}
+                    />
+                    <MenuItem
                         title={t('merge', { ns: 'common' })}
                         last={!canDelete}
                         onPress={handleMerge}

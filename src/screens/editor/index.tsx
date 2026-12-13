@@ -14,6 +14,8 @@ const Editor: FC = () => {
             return <ExerciseEditor />;
         case 'exercise__edit':
             return <ExerciseEditor {...state.payload} />;
+        case 'exercise__duplicate':
+            return <ExerciseEditor {...state.payload} />;
         case 'workout__create':
             return <WorkoutEditor />;
         case 'workout__edit':
