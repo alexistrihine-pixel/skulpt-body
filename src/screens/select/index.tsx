@@ -16,6 +16,7 @@ import {
     useWorkoutGroups,
     useCreateWorkoutGroup,
     useWorkout,
+    useReplaceWorkoutExercise,
 } from '@/hooks/use-workouts';
 import { getExerciseLibrarySnapshot, getLastExerciseSetsByExerciseId } from '@/crud/exercise';
 import { getWorkoutProgressSnapshot } from '@/crud/workout';
@@ -105,17 +106,25 @@ const styles = StyleSheet.create((theme, rt) => ({
 const SelectExercisesScreen: FC = () => {
     const { t } = useTranslation(['common', 'screens']);
 
-    const { workoutId, merge, sourceExerciseId, routine } = useLocalSearchParams<{
-        workoutId?: string;
-        merge?: string;
-        sourceExerciseId?: string;
-        routine?: string;
-    }>();
+    const { workoutId, merge, sourceExerciseId, routine, replace, replaceKey } =
+        useLocalSearchParams<{
+            workoutId?: string;
+            merge?: string;
+            sourceExerciseId?: string;
+            routine?: string;
+            /** Workout exercise (slot) whose exercise is replaced. */
+            replace?: string;
+            /** Routine editor draft whose exercise is replaced. */
+            replaceKey?: string;
+        }>();
 
     const isRoutineMode = routine === '1';
     const addPendingRoutineExercises = useRoutineDraftStore((s) => s.addPending);
+    const setPendingReplace = useRoutineDraftStore((s) => s.setPendingReplace);
 
     const isMergeMode = merge === 'true' && !!sourceExerciseId;
+    const isReplaceMode = (!!replace && !!workoutId) || (isRoutineMode && !!replaceKey);
+    const isSingleSelect = isMergeMode || isReplaceMode;
 
     const filterState = useFilterStore(
         useShallow((s) => ({
@@ -149,6 +158,7 @@ const SelectExercisesScreen: FC = () => {
     const createWorkoutGroup = useCreateWorkoutGroup();
     const createExerciseSet = useCreateExerciseSet();
     const mergeExercise = useMergeExercise();
+    const replaceWorkoutExercise = useReplaceWorkoutExercise();
 
     const [query, setQuery] = useState('');
     const deferredQuery = useDeferredValue(query);
@@ -174,8 +184,8 @@ const SelectExercisesScreen: FC = () => {
 
     const toggle = useCallback(
         (exerciseId: string) => {
-            if (isMergeMode) {
-                // Single select in merge mode
+            if (isSingleSelect) {
+                // Single select when merging or replacing
                 setSelected((prev) => (prev.includes(exerciseId) ? [] : [exerciseId]));
             } else {
                 setSelected((prev) =>
@@ -185,7 +195,7 @@ const SelectExercisesScreen: FC = () => {
                 );
             }
         },
-        [isMergeMode],
+        [isSingleSelect],
     );
 
     const handleCancel = useCallback(() => {
@@ -205,6 +215,37 @@ const SelectExercisesScreen: FC = () => {
             setSubmitting(false);
         }
     }, [sourceExerciseId, selected, submitting, mergeExercise]);
+
+    const handleReplace = useCallback(async () => {
+        if (selected.length !== 1 || submitting) return;
+        const exerciseId = selected[0];
+        if (isRoutineMode && replaceKey) {
+            setPendingReplace({ draftKey: replaceKey, exerciseId });
+            router.back();
+            return;
+        }
+        if (!replace || !workoutId) return;
+        try {
+            setSubmitting(true);
+            await replaceWorkoutExercise.mutateAsync({
+                workoutExerciseId: replace,
+                exerciseId,
+                workoutId,
+            });
+            router.back();
+        } finally {
+            setSubmitting(false);
+        }
+    }, [
+        selected,
+        submitting,
+        isRoutineMode,
+        replaceKey,
+        replace,
+        workoutId,
+        setPendingReplace,
+        replaceWorkoutExercise,
+    ]);
 
     const handleAddToRoutine = useCallback(() => {
         if (selected.length === 0) return;
@@ -356,13 +397,21 @@ const SelectExercisesScreen: FC = () => {
         router.navigate('/filter');
     }, []);
 
-    const headerTitle = isMergeMode ? t('merge', { ns: 'common' }) : t('add', { ns: 'common' });
-
-    const actionButtonTitle = isMergeMode
+    const headerTitle = isMergeMode
         ? t('merge', { ns: 'common' })
-        : t('add', { ns: 'common' });
+        : isReplaceMode
+          ? t('replace', { ns: 'common' })
+          : t('add', { ns: 'common' });
 
-    const handleAction = isMergeMode ? handleMerge : isRoutineMode ? handleAddToRoutine : handleAdd;
+    const actionButtonTitle = headerTitle;
+
+    const handleAction = isMergeMode
+        ? handleMerge
+        : isReplaceMode
+          ? handleReplace
+          : isRoutineMode
+            ? handleAddToRoutine
+            : handleAdd;
 
     return (
         <Box style={styles.container}>

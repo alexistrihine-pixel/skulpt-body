@@ -7,7 +7,8 @@ import { Box } from '@/components/primitives/box';
 import { HStack } from '@/components/primitives/hstack';
 import { Text } from '@/components/primitives/text';
 import { VStack } from '@/components/primitives/vstack';
-import { useWorkout, useWorkoutWithDetails } from '@/hooks/use-workouts';
+import { GymPicker } from '@/components/layout/gym-picker';
+import { useSetWorkoutGym, useWorkout, useWorkoutWithDetails } from '@/hooks/use-workouts';
 import { useRunningWorkoutTicker } from '@/hooks/use-running-workout';
 import { useSupersetEditStore } from '@/stores/superset-edit';
 import { useUser } from '@/hooks/use-user';
@@ -71,6 +72,7 @@ export const Header: FC = () => {
     const { data: workout } = useWorkout(workoutId);
     const { data: details } = useWorkoutWithDetails(workoutId);
     const { elapsedSeconds } = useRunningWorkoutTicker();
+    const setWorkoutGym = useSetWorkoutGym();
 
     const isEditMode = useSupersetEditStore((state) => state.workoutId === workoutId);
     const isRunning = workout?.status === 'in_progress';
@@ -110,6 +112,15 @@ export const Header: FC = () => {
                 {state && <Text style={styles.state}>{state}</Text>}
                 <Text style={styles.title}>{workout?.name}</Text>
             </VStack>
+            {workout && !isEditMode && (
+                <GymPicker
+                    value={workout.gym ?? null}
+                    disabled={setWorkoutGym.isPending}
+                    onChange={(gym) =>
+                        setWorkoutGym.mutate({ workoutId: workout.id, gym, running: isRunning })
+                    }
+                />
+            )}
             {isRunning && !isEditMode && (
                 <HStack style={styles.tiles}>
                     <Box style={styles.tile}>

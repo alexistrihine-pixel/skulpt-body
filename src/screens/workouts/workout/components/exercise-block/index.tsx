@@ -11,6 +11,7 @@ import { Pressable } from '@/components/primitives/pressable';
 import { Text } from '@/components/primitives/text';
 import { VStack } from '@/components/primitives/vstack';
 import { ExerciseNotes } from '@/components/layout/exercise-notes';
+import { GymSpecificToggle } from '@/components/layout/gym-specific-toggle';
 import { PreviewMedia, PreviewThumbnail } from '@/components/layout/preview';
 import { ExerciseSelect, ExerciseSetSelect, WorkoutExerciseSelect } from '@/db/schema';
 import {
@@ -317,6 +318,7 @@ const ExerciseBlockComponent: FC<ExerciseBlockProps> = ({
                         </Text>
                     </HStack>
                 </Pressable>
+                <GymSpecificToggle exercise={exercise} gym={workoutDetails?.workout.gym} />
                 <ExerciseNotes exercise={exercise} inList />
             </HStack>
 

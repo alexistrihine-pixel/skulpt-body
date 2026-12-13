@@ -34,6 +34,7 @@ import { queueSyncOperation, queueSyncOperations } from '../sync';
 import { getExerciseSets, updateExerciseSet } from '../exercise';
 import { convertWeight } from '@/helpers/units';
 import { getCurrentUser } from '../user';
+import { getPreviousExerciseSets } from './previous';
 
 const getDateMs = (value: Date | null | undefined) => {
     if (!value) return null;
@@ -588,6 +589,53 @@ export const updateWorkoutExercise = async (
     }
 };
 
+/**
+ * Swaps the exercise of a workout slot for another one (machine taken, other gym...). The slot keeps
+ * its place, rest and rep range; its sets not validated yet take the new exercise's previous
+ * values, validated sets are kept as they are.
+ */
+export const replaceWorkoutExercise = async (
+    workoutExerciseId: string,
+    newExerciseId: string,
+): Promise<void> => {
+    const [slot] = await db
+        .select()
+        .from(workoutExercise)
+        .where(eq(workoutExercise.id, workoutExerciseId))
+        .limit(1);
+    if (!slot) throw new Error('Workout exercise not found');
+    if (slot.exerciseId === newExerciseId) return;
+
+    const [target] = await db
+        .select()
+        .from(exercise)
+        .where(eq(exercise.id, newExerciseId))
+        .limit(1);
+    if (!target) throw new Error('Exercise not found');
+
+    const now = new Date();
+    await updateWorkoutExercise(workoutExerciseId, { exerciseId: newExerciseId });
+
+    const previous = await getPreviousExerciseSets(newExerciseId, slot.workoutId);
+    const tracks = target.tracking ?? [];
+    const hasRange = slot.repMin != null || slot.repMax != null;
+    const sets = (await getExerciseSets(workoutExerciseId)).sort((a, b) => a.order - b.order);
+    for (const [index, set] of sets.entries()) {
+        if (set.completedAt) continue;
+        const prev = previous[index];
+        const followsRange = hasRange && (set.type === 'working' || set.type === 'failure');
+        await updateExerciseSet(set.id, {
+            weight: tracks.includes('weight') ? (prev?.weight ?? 0) : null,
+            weightUnits: target.weightUnits,
+            reps: tracks.includes('reps') ? (followsRange ? null : (prev?.reps ?? 0)) : null,
+            time: tracks.includes('time') ? (prev?.time ?? 0) : null,
+            distance: tracks.includes('distance') ? (prev?.distance ?? 0) : null,
+            distanceUnits: target.distanceUnits,
+            updatedAt: now,
+        });
+    }
+};
+
 export const deleteWorkoutExercise = async (id: string): Promise<void> => {
     try {
         const toDelete = await db
@@ -878,6 +926,7 @@ export interface DuplicateWorkoutResult {
 export const duplicateWorkout = async (
     workoutId: string,
     mode: 'now' | 'planned' | 'completed',
+    gym: string | null = null,
 ): Promise<DuplicateWorkoutResult> => {
     try {
         const originalWorkout = await getWorkoutWithExercisesAndSets(workoutId);
@@ -889,6 +938,7 @@ export const duplicateWorkout = async (
         let newWorkoutData: Omit<WorkoutInsert, 'id'> = {
             name: originalWorkout.workout.name,
             userId: originalWorkout.workout.userId,
+            gym: mode === 'completed' ? originalWorkout.workout.gym : gym,
         };
 
         switch (mode) {

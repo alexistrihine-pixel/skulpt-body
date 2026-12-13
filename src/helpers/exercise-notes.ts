@@ -38,3 +38,15 @@ export const getNoteGyms = (lines: ExerciseNoteLine[]): string[] => {
 
 export const isSameGym = (a: string | null | undefined, b: string | null | undefined) =>
     !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * Whether the exercise's weights depend on the gym (different machines). An explicit choice wins;
+ * otherwise it is on when the notes already hold per-gym lines ("Gym A: seat 6").
+ */
+export const isGymSpecific = (
+    exercise: { gymSpecific?: boolean | null; userNotes?: string | null } | null | undefined,
+): boolean => {
+    if (!exercise) return false;
+    if (exercise.gymSpecific != null) return exercise.gymSpecific;
+    return getNoteGyms(parseExerciseNotes(exercise.userNotes)).length > 0;
+};

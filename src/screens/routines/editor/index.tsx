@@ -5,7 +5,7 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { useTranslation } from 'react-i18next';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, Target, Timer, Trash2, X } from 'lucide-react-native';
+import { ArrowDown, ArrowLeftRight, ArrowUp, Target, Timer, Trash2, X } from 'lucide-react-native';
 
 import { ScrollView } from '@/components/primitives/scrollview';
 import { Box } from '@/components/primitives/box';
@@ -14,6 +14,7 @@ import { HStack } from '@/components/primitives/hstack';
 import { Text } from '@/components/primitives/text';
 import { Pressable } from '@/components/primitives/pressable';
 import { ExerciseNotes } from '@/components/layout/exercise-notes';
+import { GymSpecificToggle } from '@/components/layout/gym-specific-toggle';
 import { ExerciseSelect, ExerciseSetSelect } from '@/db/schema';
 import {
     getExercisesByIds,
@@ -26,6 +27,7 @@ import { useRoutine, useSaveRoutine, useStartRoutine } from '@/hooks/use-routine
 import { useUpdateExercise } from '@/hooks/use-exercises';
 import { useRunningWorkoutStatic } from '@/hooks/use-running-workout';
 import { useRoutineDraftStore } from '@/stores/routine-draft';
+import { useGymStore } from '@/stores/gym';
 import { useRestSettingsStore } from '@/stores/rest-settings';
 import { nanoid } from '@/helpers/nanoid';
 import { formatRepRange } from '@/helpers/workouts';
@@ -437,6 +439,8 @@ const RoutineEditorScreen: FC = () => {
     const { runningWorkout } = useRunningWorkoutStatic();
     const defaultRest = useRestSettingsStore((s) => s.defaultSeconds);
     const takePending = useRoutineDraftStore((s) => s.takePending);
+    const takePendingReplace = useRoutineDraftStore((s) => s.takePendingReplace);
+    const activeGym = useGymStore((s) => s.activeGym);
     const { mutateAsync: updateExercise } = useUpdateExercise();
 
     const [name, setName] = useState('');
@@ -477,13 +481,50 @@ const RoutineEditorScreen: FC = () => {
         enabled: exerciseIds.length > 0,
     });
     const { data: lastTime } = useQuery({
-        queryKey: ['exercise', 'routine-editor-last', exerciseIds],
-        queryFn: () => getLastTimeSets(exerciseIds),
+        queryKey: ['exercise', 'routine-editor-last', exerciseIds, activeGym],
+        queryFn: () => getLastTimeSets(exerciseIds, activeGym),
         enabled: exerciseIds.length > 0,
     });
     const exerciseMap = useMemo(
         () => new Map<string, ExerciseSelect>((exercises ?? []).map((e) => [e.id, e])),
         [exercises],
+    );
+
+    // An exercise picked in /select to replace another takes its place, rest, range and sets;
+    // weights come from the new exercise's last time.
+    useFocusEffect(
+        useCallback(() => {
+            const replace = takePendingReplace();
+            if (!replace) return;
+            (async () => {
+                const last = await getLastTimeSets(
+                    [replace.exerciseId],
+                    useGymStore.getState().activeGym,
+                );
+                const prev = (last[replace.exerciseId] ?? []) as ExerciseSetSelect[];
+                setDrafts((prevDrafts) =>
+                    prevDrafts.map((d) =>
+                        d.key !== replace.draftKey
+                            ? d
+                            : {
+                                  ...d,
+                                  exerciseId: replace.exerciseId,
+                                  sets: d.sets.map((s, i) => ({
+                                      ...s,
+                                      weight: prev[i]?.weight ?? null,
+                                      reps:
+                                          followsRange(s) && (d.repMin != null || d.repMax != null)
+                                              ? s.reps
+                                              : (prev[i]?.reps ?? s.reps),
+                                      time: prev[i]?.time ?? null,
+                                      distance: prev[i]?.distance ?? null,
+                                  })),
+                              },
+                    ),
+                );
+                setDirty(true);
+            })();
+        }, [takePendingReplace]),
     );
 
     // Exercises picked in /select are appended when the editor regains focus.
@@ -492,7 +533,7 @@ const RoutineEditorScreen: FC = () => {
             const ids = takePending();
             if (ids.length === 0) return;
             (async () => {
-                const last = await getLastTimeSets(ids);
+                const last = await getLastTimeSets(ids, useGymStore.getState().activeGym);
                 const added: RoutineExerciseDraft[] = ids.map((id) => {
                     const prev = (last[id] ?? []) as ExerciseSetSelect[];
                     const sets: RoutineSetDraft[] =
@@ -837,6 +878,24 @@ const RoutineEditorScreen: FC = () => {
                                 </Pressable>
                                 <Pressable
                                     style={styles.iconButton}
+                                    onPress={() =>
+                                        router.navigate({
+                                            pathname: '/select',
+                                            params: { routine: '1', replaceKey: draft.key },
+                                        })
+                                    }
+                                    accessibilityLabel={t('routines.editor.replaceExercise', {
+                                        ns: 'screens',
+                                    })}
+                                >
+                                    <ArrowLeftRight
+                                        size={theme.space(4.5)}
+                                        color={theme.colors.typography}
+                                        opacity={0.8}
+                                    />
+                                </Pressable>
+                                <Pressable
+                                    style={styles.iconButton}
                                     onPress={() => removeDraft(draft.key)}
                                     accessibilityLabel={t('routines.editor.removeExercise', {
                                         ns: 'screens',
@@ -845,6 +904,8 @@ const RoutineEditorScreen: FC = () => {
                                     <Trash2 size={theme.space(4.5)} color={theme.colors.red[400]} />
                                 </Pressable>
                             </HStack>
+
+                            {info && <GymSpecificToggle exercise={info} compact />}
 
                             {info && <ExerciseNotes exercise={info} />}
 

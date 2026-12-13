@@ -122,6 +122,9 @@ export const useUpdateExercise = () => {
             queryClient.invalidateQueries({ queryKey: ['workout-details'] });
             queryClient.invalidateQueries({ queryKey: ['workout-exercises'] });
             queryClient.invalidateQueries({ queryKey: ['workout-exercises-with-exercise'] });
+            // Notes and the per-gym switch decide which previous workout is shown.
+            queryClient.invalidateQueries({ queryKey: ['previous-exercise-sets'] });
+            queryClient.invalidateQueries({ queryKey: ['known-gyms'] });
         },
     });
 };

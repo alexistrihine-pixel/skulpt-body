@@ -49,6 +49,9 @@ export const exercise = sqliteTable('exercise', {
     description: text('description'),
     // Personal notes shown during workouts (e.g. machine settings per gym).
     userNotes: text('user_notes'),
+    // Weights depend on the gym (different machines): previous values come from the same gym.
+    // null = automatic (on when the notes have per-gym lines such as "Gym A: seat 6").
+    gymSpecific: integer('gym_specific', { mode: 'boolean' }),
     // Local file:// URI of a user photo (copied into the app's document directory).
     imageUri: text('image_uri'),
     difficulty: text('difficulty'),

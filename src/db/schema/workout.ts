@@ -27,6 +27,8 @@ export const workout = sqliteTable(
         remind: text('remind', {
             enum: ['start', '5m', '10m', '15m', '30m', '1h', '2h'],
         }),
+        // Gym the workout was done at (e.g. "Gym A"), used for gym-specific previous weights.
+        gym: text('gym'),
         userId: text('user_id', { length: 21 }).notNull(),
         createdAt: integer('created_at', { mode: 'timestamp_ms' })
             .notNull()

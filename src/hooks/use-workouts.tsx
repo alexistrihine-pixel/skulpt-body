@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getPreviousExerciseSets } from '@/crud/workout/previous';
+import { getKnownGyms, setWorkoutGym } from '@/crud/workout/gym';
+import { useGymStore } from '@/stores/gym';
 import * as Notifications from 'expo-notifications';
 import {
     WorkoutSelect,
@@ -25,6 +27,7 @@ import {
     createWorkoutExercise,
     updateWorkoutExercise,
     deleteWorkoutExercise,
+    replaceWorkoutExercise,
     getWorkoutExercises,
     getWorkoutExercisesWithExercise,
     WorkoutExerciseWithExercise,
@@ -246,7 +249,11 @@ export const useCreateWorkout = () => {
 
     return useMutation({
         mutationFn: (data: Omit<WorkoutInsert, 'id' | 'userId'>) =>
-            createWorkout({ ...data, userId: user!.id }),
+            createWorkout({
+                ...data,
+                gym: data.gym !== undefined ? data.gym : useGymStore.getState().activeGym,
+                userId: user!.id,
+            }),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['workouts'] });
             queryClient.invalidateQueries({ queryKey: ['active-workout'] });
@@ -572,6 +579,65 @@ export const useDeleteWorkoutExercise = () => {
     });
 };
 
+export const useKnownGyms = () =>
+    useQuery({ queryKey: ['known-gyms'], queryFn: getKnownGyms, staleTime: 60_000 });
+
+/** Sets a workout's gym; for the running workout it also becomes the selected gym. */
+export const useSetWorkoutGym = () => {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: async ({
+            workoutId,
+            gym,
+            running,
+        }: {
+            workoutId: string;
+            gym: string | null;
+            running: boolean;
+        }) => {
+            if (running && gym) useGymStore.getState().setActiveGym(gym);
+            await setWorkoutGym(workoutId, gym);
+        },
+        onSuccess: (_, variables) => {
+            queryClient.invalidateQueries({ queryKey: ['workout', variables.workoutId] });
+            queryClient.invalidateQueries({ queryKey: ['workout-details', variables.workoutId] });
+            queryClient.invalidateQueries({ queryKey: ['workouts'] });
+            queryClient.invalidateQueries({ queryKey: ['active-workout'] });
+            queryClient.invalidateQueries({ queryKey: ['exercise-sets'] });
+            queryClient.invalidateQueries({ queryKey: ['previous-exercise-sets'] });
+            queryClient.invalidateQueries({ queryKey: ['known-gyms'] });
+            invalidateWorkoutSetDerivedQueries(queryClient);
+        },
+    });
+};
+
+export const useReplaceWorkoutExercise = () => {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: ({
+            workoutExerciseId,
+            exerciseId,
+        }: {
+            workoutExerciseId: string;
+            exerciseId: string;
+            workoutId: string;
+        }) => replaceWorkoutExercise(workoutExerciseId, exerciseId),
+        onSuccess: (_, variables) => {
+            queryClient.invalidateQueries({ queryKey: ['workout-exercises', variables.workoutId] });
+            queryClient.invalidateQueries({
+                queryKey: ['workout-exercises-with-exercise', variables.workoutId],
+            });
+            queryClient.invalidateQueries({ queryKey: ['workouts-overview-meta'] });
+            queryClient.invalidateQueries({ queryKey: ['workout-details', variables.workoutId] });
+            queryClient.invalidateQueries({ queryKey: ['exercise-sets'] });
+            queryClient.invalidateQueries({ queryKey: ['previous-exercise-sets'] });
+            invalidateWorkoutSetDerivedQueries(queryClient);
+        },
+    });
+};
+
 export const useExerciseSets = (workoutExerciseId: string) => {
     return useQuery({
         queryKey: ['exercise-sets', workoutExerciseId],
@@ -763,7 +829,7 @@ export const useDuplicateWorkout = () => {
             mode: 'now' | 'planned' | 'completed';
         }) => {
             const [result, exerciseLibrary] = await Promise.all([
-                duplicateWorkout(workoutId, mode),
+                duplicateWorkout(workoutId, mode, useGymStore.getState().activeGym),
                 getExerciseLibrarySnapshot(),
             ]);
             return { ...result, exerciseLibrary };

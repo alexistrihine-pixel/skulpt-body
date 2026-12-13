@@ -98,6 +98,7 @@ const DaySummaryScreen: FC = () => {
             completedAt,
             duration,
             remind: null,
+            gym: null,
             userId: user?.id || 'day-summary',
             createdAt: startAt,
             updatedAt: completedAt,

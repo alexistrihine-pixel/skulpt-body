@@ -19,7 +19,8 @@
         "next": {
             "title": "Next workout",
             "lastDone": "Last time {{date}}",
-            "neverDone": "Never done"
+            "neverDone": "Never done",
+            "open": "See what {{name}} contains"
         }
     },
     "results": {
@@ -420,7 +421,10 @@
                 "title": "Add Working Set",
                 "description": "A standard set with consistent weight and reps."
             }
-        }
+        },
+        "replace": "Replace Exercise",
+        "replaceDescription": "Keeps the place, rest and sets, with the new exercise weights.",
+        "gymSpecific": "Weights by gym"
     },
     "settings": {
         "title": "Settings",
@@ -731,7 +735,17 @@
             "rangeApply": "OK",
             "rangeClear": "No rep range",
             "rangeExact": "Enter exact reps",
-            "renamePlaceholder": "Exercise name"
+            "renamePlaceholder": "Exercise name",
+            "replaceExercise": "Replace exercise"
         }
+    },
+    "gym": {
+        "choose": "Choose the gym",
+        "none": "Gym?",
+        "title": "Which gym?",
+        "hint": "Exercises checked \"Weights by gym\" use the weights of your last workout at this gym.",
+        "otherPlaceholder": "Other gym",
+        "ok": "OK",
+        "clear": "No gym"
     }
 }

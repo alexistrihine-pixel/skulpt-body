@@ -41,6 +41,14 @@ const WorkoutExerciseMenu: FC = () => {
     const { data: workoutDetails } = useWorkoutWithDetails(workoutId);
     const createExerciseSet = useCreateExerciseSet();
     const deleteWorkoutExercise = useDeleteWorkoutExercise();
+    const handleReplace = useCallback(() => {
+        if (!workoutId || !workoutExerciseId) return;
+        close();
+        router.navigate({
+            pathname: '/select',
+            params: { workoutId, replace: workoutExerciseId },
+        });
+    }, [close, router, workoutExerciseId, workoutId]);
 
     const handleAddSet = useCallback(
         async (setType: SetType) => {
@@ -95,6 +103,11 @@ const WorkoutExerciseMenu: FC = () => {
 
     return (
         <VStack>
+            <MenuItem
+                title={t('workoutExercise.replace', { ns: 'screens' })}
+                description={t('workoutExercise.replaceDescription', { ns: 'screens' })}
+                onPress={handleReplace}
+            />
             {SET_TYPES.map((setType) => (
                 <MenuItem
                     key={setType}

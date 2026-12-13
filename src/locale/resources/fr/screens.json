@@ -19,7 +19,8 @@
         "next": {
             "title": "Prochaine séance",
             "lastDone": "Dernière fois {{date}}",
-            "neverDone": "Jamais faite"
+            "neverDone": "Jamais faite",
+            "open": "Voir le contenu de {{name}}"
         }
     },
     "results": {
@@ -420,7 +421,10 @@
                 "title": "Ajouter une série de travail",
                 "description": "Une série classique, poids et répétitions constants."
             }
-        }
+        },
+        "replace": "Remplacer l'exercice",
+        "replaceDescription": "Garde la place, le repos et les séries, avec les poids du nouvel exercice.",
+        "gymSpecific": "Poids selon la salle"
     },
     "settings": {
         "title": "Réglages",
@@ -731,7 +735,17 @@
             "rangeApply": "OK",
             "rangeClear": "Pas de fourchette",
             "rangeExact": "Saisir un nombre exact de reps",
-            "renamePlaceholder": "Nom de l'exercice"
+            "renamePlaceholder": "Nom de l'exercice",
+            "replaceExercise": "Remplacer l'exercice"
         }
+    },
+    "gym": {
+        "choose": "Choisir la salle",
+        "none": "Salle ?",
+        "title": "Dans quelle salle ?",
+        "hint": "Les exercices cochés « Poids selon la salle » reprennent les poids de ta dernière séance dans cette salle.",
+        "otherPlaceholder": "Autre salle",
+        "ok": "OK",
+        "clear": "Aucune salle"
     }
 }

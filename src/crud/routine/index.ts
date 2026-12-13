@@ -11,11 +11,12 @@ import {
     RoutineSelect,
     RoutineSetSelect,
 } from '@/db/schema/routine';
+import { isGymSpecific } from '@/helpers/exercise-notes';
 import { nanoid } from '@/helpers/nanoid';
 import { storage } from '@/storage';
 
 import { createWorkout } from '../workout';
-import { getPreviousExerciseSets } from '../workout/previous';
+import { getExerciseSetsAtGym, getPreviousExerciseSets } from '../workout/previous';
 import { getCurrentUser } from '../user';
 
 export type RoutineSetDraft = Pick<
@@ -344,7 +345,10 @@ export const seedRoutinesIfNeeded = async () => {
 };
 
 /** Creates and starts a workout from a routine. Returns the new workout id. */
-export const startRoutine = async (routineId: string): Promise<string> => {
+export const startRoutine = async (
+    routineId: string,
+    gym: string | null = null,
+): Promise<string> => {
     const details = await getRoutineDetails(routineId);
     if (!details) throw new Error('Routine not found');
     const user = await getCurrentUser();
@@ -360,7 +364,21 @@ export const startRoutine = async (routineId: string): Promise<string> => {
         completedAt: null,
         duration: null,
         remind: null,
+        gym,
     });
+
+    // Gym-specific exercises take their weights from the last time at this gym, when there is one.
+    const gymWeights = new Map<string, ExerciseSetSelect[]>();
+    if (gym) {
+        await Promise.all(
+            details.exercises
+                .filter((item) => isGymSpecific(item.exercise))
+                .map(async (item) => {
+                    const sets = await getExerciseSetsAtGym(item.exercise.id, newWorkout.id, gym);
+                    if (sets.length > 0) gymWeights.set(item.exercise.id, sets);
+                }),
+        );
+    }
 
     const groupRows: (typeof workoutGroup.$inferInsert)[] = [];
     const exerciseRows: (typeof workoutExercise.$inferInsert)[] = [];
@@ -391,7 +409,9 @@ export const startRoutine = async (routineId: string): Promise<string> => {
         });
         const hasRange = item.routineExercise.repMin != null || item.routineExercise.repMax != null;
         const sets = item.sets.length > 0 ? item.sets : [null];
+        const atGym = gymWeights.get(item.exercise.id);
         sets.forEach((set, setIndex) => {
+            const gymWeight = atGym?.[setIndex]?.weight;
             const tracks = item.exercise.tracking ?? [];
             setRows.push({
                 id: nanoid(),
@@ -399,7 +419,14 @@ export const startRoutine = async (routineId: string): Promise<string> => {
                 order: setIndex,
                 type: set?.type ?? 'working',
                 round: setIndex,
-                weight: set ? set.weight : tracks.includes('weight') ? 0 : null,
+                weight:
+                    gymWeight != null
+                        ? gymWeight
+                        : set
+                          ? set.weight
+                          : tracks.includes('weight')
+                            ? 0
+                            : null,
                 weightUnits: item.exercise.weightUnits,
                 // With a rep range, working sets start empty so the range shows instead.
                 reps:
@@ -461,10 +488,11 @@ export const getExercisesByIds = async (ids: string[]): Promise<ExerciseSelect[]
 /** Completed sets of each exercise in its most recent completed workout ("last time"). */
 export const getLastTimeSets = async (
     exerciseIds: string[],
+    gym: string | null = null,
 ): Promise<Record<string, ExerciseSetSelect[]>> => {
     const unique = Array.from(new Set(exerciseIds));
     const entries = await Promise.all(
-        unique.map(async (id) => [id, await getPreviousExerciseSets(id, '')] as const),
+        unique.map(async (id) => [id, await getPreviousExerciseSets(id, '', gym)] as const),
     );
     return Object.fromEntries(entries);
 };

@@ -2,7 +2,7 @@ import { FC, useCallback, useMemo, useState } from 'react';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { useTranslation } from 'react-i18next';
 import { router } from 'expo-router';
-import { Play } from 'lucide-react-native';
+import { ChevronRight, Play } from 'lucide-react-native';
 import dayjs from 'dayjs';
 import { isNumber } from 'lodash';
 
@@ -15,6 +15,8 @@ import { HStack } from '@/components/primitives/hstack';
 import { Pressable } from '@/components/primitives/pressable';
 import { Text } from '@/components/primitives/text';
 import { VStack } from '@/components/primitives/vstack';
+import { GymPicker } from '@/components/layout/gym-picker';
+import { useGymStore } from '@/stores/gym';
 
 interface NextWorkoutProps {
     workouts: WorkoutSelect[];
@@ -48,7 +50,15 @@ const styles = StyleSheet.create((theme) => ({
         color: theme.colors.typography,
         opacity: 0.65,
     },
-    titleBlock: {
+    openArea: {
+        gap: theme.space(3.5),
+    },
+    titleRow: {
+        alignItems: 'center',
+        gap: theme.space(2),
+    },
+    titleText: {
+        flex: 1,
         gap: theme.space(1),
     },
     title: {
@@ -106,6 +116,8 @@ export const NextWorkout: FC<NextWorkoutProps> = ({ workouts }) => {
     const { data: routines } = useRoutines();
     const startRoutine = useStartRoutine();
     const [starting, setStarting] = useState(false);
+    const activeGym = useGymStore((s) => s.activeGym);
+    const setActiveGym = useGymStore((s) => s.setActiveGym);
 
     const lastByName = useMemo(() => {
         const map = new Map<string, LastDone>();
@@ -134,6 +146,10 @@ export const NextWorkout: FC<NextWorkoutProps> = ({ workouts }) => {
         }
     }, [next, startRoutine, starting]);
 
+    const handleOpen = useCallback(() => {
+        if (next) router.navigate(`/routine/${next.routine.id}`);
+    }, [next]);
+
     if (!next) return null;
 
     const setsCount = next.exercises.reduce((sum, ex) => sum + ex.sets.length, 0);
@@ -157,18 +173,35 @@ export const NextWorkout: FC<NextWorkoutProps> = ({ workouts }) => {
     return (
         <Box style={styles.wrapper}>
             <VStack style={styles.card}>
-                <HStack style={styles.header}>
-                    <Text style={styles.eyebrow}>{t('home.next.title', { ns: 'screens' })}</Text>
-                    <Text style={styles.lastDone} numberOfLines={1}>
-                        {lastDone}
-                    </Text>
-                </HStack>
-                <VStack style={styles.titleBlock}>
-                    <Text style={styles.title} numberOfLines={2}>
-                        {next.routine.name}
-                    </Text>
-                    <Text style={styles.meta}>{meta}</Text>
-                </VStack>
+                <Pressable
+                    onPress={handleOpen}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('home.next.open', {
+                        ns: 'screens',
+                        name: next.routine.name,
+                    })}
+                >
+                    <VStack style={styles.openArea}>
+                        <HStack style={styles.header}>
+                            <Text style={styles.eyebrow}>
+                                {t('home.next.title', { ns: 'screens' })}
+                            </Text>
+                            <Text style={styles.lastDone} numberOfLines={1}>
+                                {lastDone}
+                            </Text>
+                        </HStack>
+                        <HStack style={styles.titleRow}>
+                            <VStack style={styles.titleText}>
+                                <Text style={styles.title} numberOfLines={2}>
+                                    {next.routine.name}
+                                </Text>
+                                <Text style={styles.meta}>{meta}</Text>
+                            </VStack>
+                            <ChevronRight size={24} color={theme.colors.typography} opacity={0.6} />
+                        </HStack>
+                    </VStack>
+                </Pressable>
+                <GymPicker value={activeGym} onChange={setActiveGym} />
                 <Pressable onPress={handleStart} disabled={starting}>
                     <HStack style={styles.button}>
                         <Play

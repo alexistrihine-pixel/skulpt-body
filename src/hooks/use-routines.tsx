@@ -12,6 +12,7 @@ import {
     startRoutine,
     updateRoutineFromLastWorkout,
 } from '@/crud/routine';
+import { useGymStore } from '@/stores/gym';
 
 const ROUTINES_KEY = ['routines'];
 
@@ -67,7 +68,8 @@ export const useUpdateRoutineFromLastWorkout = () => {
 export const useStartRoutine = () => {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: startRoutine,
+        mutationFn: (routineId: string) =>
+            startRoutine(routineId, useGymStore.getState().activeGym),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['workouts'] });
             queryClient.invalidateQueries({ queryKey: ['workout'] });
